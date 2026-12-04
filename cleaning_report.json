@@ -1,0 +1,16 @@
+{
+  "initial_rows": 1092,
+  "final_rows": 1050,
+  "rows_removed": 42,
+  "retention_rate_pct": 96.15,
+  "missing_crime_type_removed": 8,
+  "invalid_or_oob_coords_removed": 10,
+  "invalid_timestamps_removed": 6,
+  "duplicate_rows_removed": 18,
+  "unique_crime_types": 14,
+  "unique_zones": 8,
+  "date_range": {
+    "start": "2026-01-16",
+    "end": "2026-04-15"
+  }
+}

@@ -1,278 +1,167 @@
-# Detection Of Crime Hotspots Using Crowdsourced Data
-**WEBSITE**
-*https://rkiranmayisai.github.io/detection-of-crime-hotspot-website/*
-**📌 Overview**
-Detection of Crime Hotspots Using Crowdsourced Data is a data-driven crime analysis project that identifies high-crime areas by analyzing crowdsourced crime reports. The project combines geospatial data analysis, machine learning, and interactive visualization to detect locations with a high concentration of criminal activities. 
+# CrimeWatch Telangana — Spatial Crime Hotspot Detection & Analytics
 
+[![Python](https://img.shields.io/badge/Python-3.10+-blue?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Flask](https://img.shields.io/badge/API-Flask-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
+[![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![Scikit-Learn](https://img.shields.io/badge/Spatial_ML-DBSCAN_%26_KDE-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
+[![Power BI](https://img.shields.io/badge/BI-Power_BI_Ready-F2C811?style=for-the-badge&logo=powerbi&logoColor=black)](POWER_BI_SETUP_GUIDE.md)
 
-The system processes location-based crime data, performs clustering and density estimation, and visualizes the identified hotspots on an interactive map. This helps law enforcement agencies, researchers, urban planners, and citizens better understand crime distribution and make informed decisions to improve public safety.
+**Live Static Demo:** https://rkiranmayisai.github.io/detection-of-crime-hotspot-website/
 
+An end-to-end **Data Engineering & Spatial Analytics** platform for analyzing urban crime reports across Hyderabad, Telangana. The project combines Pandas data validation, a normalized SQLite analytical database, **Haversine DBSCAN clustering**, **Kernel Density Estimation (KDE)** hotspot mapping, temporal/zone trend analytics, Power BI star-schema exports, and an interactive Flask + Leaflet web dashboard (with zero-backend GitHub Pages support).
 
+---
 
-**✨ Features**
-Analyze crowdsourced crime datasets.
-Clean and preprocess raw crime data.
-Detect crime hotspots using Kernel Density Estimation (KDE).
-Cluster crime locations using DBSCAN.
-Generate interactive maps using Folium.
-Display crime distribution through charts and graphs.
-User-friendly web interface for visualization.
-Supports geographical analysis of crime-prone areas.
+## 1. Architecture & Workflow
 
+```text
+Raw Crime Logs (hyderabad_crime_raw.csv — 1,092 rows)
+        │
+        ▼
+[1] Pandas Cleaning & Validation (crime_cleaning.py)
+    • Remove missing crime_type (8), out-of-bounds/NaN coords (10),
+      invalid timestamps (6), and duplicates (18) → 1,050 clean rows (96.15%)
+    • Normalize casing, map severity tiers, enrich nearest Hyderabad zone & hour/day
+        │
+        ▼
+[2] Spatial Hotspot Modeling (spatial_analysis.py)
+    • Haversine DBSCAN (eps = 1.1 km, min_samples = 12) → 7 clusters + 9.52% noise
+    • Haversine Gaussian KDE (bandwidth = 1.2 km, 36×36 grid) → continuous density surface
+    • Method Agreement & Jaccard Overlap Comparison (69.52% agreement)
+        │
+        ▼
+[3] Normalized SQLite Persistence & SQL Analytics (db_manager.py → database.db)
+    • Tables: zones, reports, hotspot_runs + indexed SQL GROUP BY trend queries
+        │
+        ├──► Flask REST API + Interactive Leaflet UI (app.py, index.html, app.js)
+        ├──► Static GitHub Pages Mode (static_analytics.json, crime_data.js)
+        └──► Power BI Star Schema + DAX + Figures (exports/*.csv, DAX_Measures.dax, figures/*.png)
+```
 
+---
 
-**🎯 Objectives**
-Identify crime hotspots from crowdsourced crime reports.
-Analyze spatial patterns of criminal activities.
-Improve understanding of crime distribution using data analytics.
-Visualize hotspot locations on interactive maps.
-Assist researchers and authorities in crime prevention planning.
-Demonstrate the application of Machine Learning and GIS in public safety.
+## 2. Data Cleaning & Validation Summary
 
+Running `python pipeline.py` executes [`clean_crime_data()`](crime_cleaning.py) on `hyderabad_crime_raw.csv`:
 
+| Validation Check | Count |
+|---|---:|
+| Initial raw records | 1,092 |
+| Missing/blank `crime_type` removed | 8 |
+| Out-of-bounds / non-numeric coordinates removed | 10 |
+| Unparseable timestamps removed | 6 |
+| Spatial-temporal duplicate rows removed | 18 |
+| **Final validated records retained** | **1,050 (96.15%)** |
+| Unique crime categories / Hyderabad zones | 14 types / 8 zones |
+| Date span covered | `2026-01-16` to `2026-04-15` |
 
-**🛠️ Technologies Used**
-Programming Language
-Python
-Libraries
-Pandas
-NumPy
-GeoPandas
-Scikit-learn
-Matplotlib
-Folium
-Web Framework
-Flask
-Frontend
-HTML
-CSS
-JavaScript
-Leaflet.js
-Development Tools
-Visual Studio Code
-Git & GitHub.
+---
 
+## 3. DBSCAN vs. Kernel Density Estimation (KDE) Comparison
 
+Both methods are implemented with exact **great-circle (Haversine)** distances in [`spatial_analysis.py`](spatial_analysis.py):
 
-**📂 Project Structure**
-Detection-of-Crime-Hotspots/
-│
-├── app.py                     # Flask application
-├── requirements.txt           # Project dependencies
-├── README.md
-│
-├── data/
-│   ├── crime_data.csv
-│   └── processed_data.csv
-│
-├── models/
-│   ├── dbscan_model.py
-│   ├── kde_model.py
-│   └── preprocessing.py
-│
-├── static/
-│   ├── css/
-│   ├── js/
-│   └── images/
-│
-├── templates/
-│   ├── index.html
-│   ├── map.html
-│   └── dashboard.html
-│
-├── output/
-│   ├── hotspot_map.html
-│   ├── graphs/
-│   └── reports/
-│
-└── screenshots/
-    ├── homepage.png
-    ├── dashboard.png
-    ├── hotspot_map.png
-    └── graphs.png
+- **DBSCAN (`eps = 1.1 km`, `min_samples = 12`)**: Discovered **7 dense spatial clusters** covering **950 incidents (90.48%)**, isolated **100 scattered points (9.52%)** as noise (`-1`), and achieved a **Haversine Silhouette Score of `0.6936`** on clustered points.
+- **KDE (`bandwidth = 1.2 km`, Gaussian kernel, `36×36` grid)**: Produced a continuous city-wide risk intensity surface; **630 incidents (60.0%)** fall above the `0.4531` normalized density contour (`hotspot_quantile = 0.40`).
+- **Cross-Method Agreement**: **69.52% overall agreement** (`66.32%` Jaccard hotspot overlap).
 
-    
-    
-**🔄 Project Flow**
-Crowdsourced Crime Data
-            │
-            ▼
-Data Collection
-            │
-            ▼
-Data Cleaning & Preprocessing
-            │
-            ▼
-Feature Extraction
-            │
-            ▼
-Machine Learning Analysis
-      ├── DBSCAN Clustering
-      └── Kernel Density Estimation
-            │
-            ▼
-Hotspot Detection
-            │
-            ▼
-Interactive Map Generation
-            │
-            ▼
-Visualization & Reports
+### Parameter Sensitivity Sweep (`min_samples = 12`)
 
+| `eps_km` | Clusters Discovered | Noise Share (%) | Silhouette Score |
+|---:|---:|---:|---:|
+| 0.6 km | 8 | 25.52% | 0.7017 |
+| 0.8 km | 7 | 13.14% | 0.7095 |
+| 1.0 km | 7 | 10.38% | 0.6986 |
+| **1.1 km** | **7** | **9.52%** | **0.6936** |
+| 1.3 km | 6 | 7.71% | 0.6255 |
+| 1.6 km | 3 | 6.19% | 0.4976 |
 
+### When to Use DBSCAN vs. KDE
 
-**⚙️ System Workflow**
-Step 1 – Data Collection
+| Comparison Dimension | DBSCAN Clustering | Kernel Density Estimation (KDE) |
+|---|---|---|
+| **Output** | Discrete cluster IDs (`0..6`) plus explicit noise label (`-1`) | Continuous density intensity (`0.0–1.0`) across a spatial grid |
+| **Noise Handling** | Filters isolated scatter as `-1` so random incidents don't create false hotspots | Smooths isolated points into low-intensity tails |
+| **Shape & Corridor Behavior** | Captures arbitrary-shaped dense pockets (e.g., merging adjacent Ameerpet & Banjara Hills corridors at `1.1 km`) | Smoothly highlights peak core intensity gradients without hard borders |
+| **Best Used For** | Assigning discrete patrol beats, counting distinct hotspot zones, anomaly filtering | Heatmaps, continuous citizen risk lookup, spotting gradual risk corridors |
 
-Crime reports are collected from crowdsourced datasets containing information such as location, crime category, and timestamps.
+![DBSCAN vs KDE Comparison](figures/01_dbscan_vs_kde_comparison.png)
 
-↓
+---
 
-Step 2 – Data Preprocessing
+## 4. Spatial & Temporal Crime Trends (SQLite Analytics)
 
-The collected data is cleaned by removing duplicates, handling missing values, and converting geographic coordinates into usable formats.
+SQL queries in [`db_manager.py`](db_manager.py) aggregate trends directly from `database.db`:
 
-↓
+- **Peak Time Window**: Activity rises steadily through late afternoon and peaks during evening hours (**18:00–21:00**, led by `18:00` with `104` reports and `19:00` with `102`).
+- **Top DBSCAN Clusters**:
+  - **Cluster #2 — Ameerpet & Panjagutta corridor**: `229` incidents (`21.81%`, top category `CHEATING`)
+  - **Cluster #1 — HITEC City & Madhapur**: `165` incidents (`15.71%`, top category `CYBERCRIME`)
+  - **Cluster #0 — Charminar & Old City**: `150` incidents (`14.29%`, top category `THEFT`)
+  - **Cluster #4 — Secunderabad & Begumpet**: `132` incidents (`12.57%`, top category `TRAFFIC VIOLATION`)
+  - **Cluster #3 — Dilsukhnagar & LB Nagar**: `108` incidents (`10.29%`, top category `BURGLARY`)
 
-Step 3 – Spatial Analysis
+![Temporal Crime Trends](figures/02_temporal_crime_trends.png)
+![Zone and Crime Breakdown](figures/03_zone_and_type_breakdown.png)
 
-Geospatial analysis techniques are applied to identify relationships between crime locations.
+---
 
-↓
+## 5. Flask API & Interactive Features
 
-Step 4 – Hotspot Detection
-DBSCAN groups nearby crime incidents into clusters.
-Kernel Density Estimation (KDE) estimates the density of crimes to identify hotspot regions.
+[`app.py`](app.py) replaces local-only static lookup with a parameterized SQLite REST API:
 
-↓
+| Endpoint | Description |
+|---|---|
+| `GET /` | Serves the interactive Leaflet + Chart.js dashboard (`index.html`) |
+| `GET /api/health` | Database connectivity, report count, and latest hotspot run summary |
+| `GET /api/reports` | SQL-filtered reports (`crime_type`, `zone`, `severity`, `start_date`, `end_date`, `hour_start`, `hour_end`, `cluster_id`) |
+| `GET /api/reports/nearby` | Validated Haversine radius search (`lat`, `lng`, `radius` in `0.05..25.0 km`) |
+| `POST /api/reports` | Validates coordinates within Telangana bounds, maps zone/severity, inserts into SQLite |
+| `GET /api/analytics` | Live SQL temporal/zone aggregations + dynamic DBSCAN (`eps_km`, `min_samples`) & KDE (`bandwidth_km`) + comparison metrics |
+| `GET /api/export/reports.csv` | Downloads filtered cleaned records as CSV |
 
-Step 5 – Visualization
+On static hosts (like GitHub Pages), [`app.js`](app.js) automatically loads precomputed `static_analytics.json` and `crime_data.js` so all filters, DBSCAN/KDE overlays, charts, radius scans, and CSV exports continue working in-browser.
 
-The detected hotspots are displayed using interactive maps built with Folium and Leaflet.js.
+---
 
-↓
+## 6. Repository Structure & Power BI Exports
 
-Step 6 – Results
+```text
+detection-of-crime-hotspot-website/
+├── app.py                     # Flask REST API + static file server
+├── crime_cleaning.py          # Pandas cleaning, validation & synthetic benchmark generator
+├── db_manager.py              # Normalized SQLite schema (zones, reports, hotspot_runs) + SQL queries
+├── spatial_analysis.py        # Haversine DBSCAN, Gaussian KDE & method comparison
+├── pipeline.py                # End-to-end batch runner (DB + Power BI exports + charts + static JSON)
+├── seed_db.py                 # Convenience script invoking pipeline.py
+├── test_crime_pipeline.py     # Automated unittest suite (isolated temporary DB)
+├── index.html / app.js / style.css
+├── crime_data.js              # Embedded static records for GitHub Pages fallback
+├── static_analytics.json      # Precomputed DBSCAN, KDE, comparison & SQL trend metrics
+├── telangana_dataset.csv      # Original 150-row Telangana seed CSV
+├── hyderabad_crime_raw.csv    # Reproducible 1,092-row raw benchmark CSV (with dirty anomalies)
+├── database.db                # Normalized SQLite database
+├── exports/                   # Power BI star-schema CSVs (fact_crime_reports, dim_zones, dim_dbscan_clusters, dim_kde_hotspots)
+├── figures/                   # Generated Matplotlib/Seaborn analytical plots
+├── DAX_Measures.dax           # Power BI DAX KPIs
+└── POWER_BI_SETUP_GUIDE.md    # Power BI model relationships & page layout guide
+```
 
-Users can explore hotspot locations, understand crime trends, and analyze spatial crime distributions.
+---
 
+## 7. Data Sources & Limitations (Important)
 
+- **Synthetic / Benchmark Data**: Both `hyderabad_crime_raw.csv` (1,092 simulated records around 8 Hyderabad hubs, `seed=42`) and `telangana_dataset.csv` (150 seeded sample records) are **synthetic datasets** created for spatial analytics demonstration—they are **not** official Telangana Police FIR records and must not be used for real-world operational policing or safety guarantees.
+- **Crowdsourced Reporting Bias**: Live user-submitted reports (`POST /api/reports`) are unverified crowdsourced pins; hotspot density reflects *where incidents are reported*, which can over-represent high-footfall or digitally active areas.
+- **Spatial Parameter Sensitivity**: DBSCAN cluster boundaries depend on `eps_km` and `min_samples`, while KDE smoothness depends on `bandwidth_km`; changing these scales alters cluster merges and hotspot contours.
 
-**🧠 Machine Learning Techniques**
-DBSCAN (Density-Based Spatial Clustering)
+---
 
-DBSCAN groups nearby crime locations into clusters based on density. It can identify arbitrary-shaped clusters and automatically detect noise (outliers).
+## 8. Getting Started & Testing
 
-Advantages
-No need to specify the number of clusters.
-Handles noisy data effectively.
-Suitable for geographical datasets.
-Kernel Density Estimation (KDE)
-
-Kernel Density Estimation calculates the probability density of crime occurrences to generate a smooth heatmap of crime intensity.
-
-Advantages
-Produces smooth hotspot visualization.
-Highlights high-density crime regions.
-Easy to interpret geographically.
-
-
-
-**📊 Output**
-
-The system generates:
-
-Crime hotspot maps
-Heatmaps
-Cluster visualizations
-Statistical graphs
-Crime distribution reports
-
-
-
-**📸 Screenshots**
-
-Add your project screenshots inside the screenshots/ folder and update the paths below.
-
-Home Page
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/b7f8fc1f-6ade-408f-8c09-d2fda2c7780e" />
-Crime Hotspot Map
-<img width="1920" height="1080" alt="Screenshot (1079)" src="https://github.com/user-attachments/assets/f201749c-6c78-40c6-a0ea-a011ae4f34d0" />
-
-Graphs
-<img width="860" height="434" alt="Screenshot 2026-04-09 080438" src="https://github.com/user-attachments/assets/488615c2-942d-486d-bac3-64b76fc7c09f" />
-
-![Graphs](screenshots/graphs.png)
-
-
-
-**🚀 Installation**
-git clone https://github.com/yourusername/Detection-of-Crime-Hotspots.git
-
-cd Detection-of-Crime-Hotspots
-
+```bash
 pip install -r requirements.txt
-
-python app.py
-▶️ Usage
-Launch the Flask application.
-Upload the crime dataset.
-Preprocess the dataset.
-Run hotspot detection.
-View the interactive map.
-Analyze crime clusters and reports.
-
-
-**📈 Future Enhancements**
-Real-time crime data integration through APIs.
-Predict future crime hotspots using Deep Learning.
-Support for multiple cities and countries.
-Mobile application for crime visualization.
-User authentication and role-based access.
-Integration with GIS databases.
-Crime prediction using LSTM and Time-Series models.
-AI-powered crime trend forecasting.
-Cloud deployment using AWS or Azure.
-Live dashboard with streaming crime reports.
-
-
-
-**👩‍💻 Author**
-
-Reddy Kiranmayi
-
-B.Tech CSE (Data Science)
-ACE Engineering College
-GitHub: (https://github.com/rkiranmayisai)
-LinkedIn: https://www.linkedin.com/in/reddy-k07/
-
-
-**📄 License**
-
-This project is licensed under the MIT License.
-
-MIT License
-
-Copyright (c) 2026 R. Kiranmayi
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so.
-
-
-**⭐ Support**
-
-If you found this project helpful:
-
-⭐ Star this repository.
-🍴 Fork it to contribute.
-🐛 Report issues through GitHub Issues.
-💡 Suggest improvements via Pull Requests.
-
-
-**📌 Repository Summary**
-
-This project demonstrates how Machine Learning, Geospatial Analysis, and Interactive Mapping can be combined to identify crime hotspots from crowdsourced datasets. By leveraging DBSCAN, Kernel Density Estimation (KDE), GeoPandas, and Folium, the system provides meaningful visual insights into crime distribution, making it a practical application of data science for public safety and urban planning. It serves as an educational and research-oriented project while showcasing skills in Python, GIS, machine learning, and full-stack web development.
+python pipeline.py              # Rebuild database.db, Power BI exports, static JSON & charts
+python app.py                   # Start Flask dashboard at http://localhost:5000
+python -m unittest -v test_crime_pipeline.py
+```

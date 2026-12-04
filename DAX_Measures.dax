@@ -1,0 +1,68 @@
+// ============================================================================
+// CrimeWatch Telangana Power BI DAX Measures
+// Tables: exports/fact_crime_reports, exports/dim_zones,
+//         exports/dim_dbscan_clusters, exports/dim_kde_hotspots
+// ============================================================================
+
+Total Crime Incidents =
+COUNTROWS(fact_crime_reports)
+
+High Severity Incidents =
+CALCULATE(
+    COUNTROWS(fact_crime_reports),
+    fact_crime_reports[severity] IN {"High", "Critical"}
+)
+
+High Severity Share % =
+DIVIDE([High Severity Incidents], [Total Crime Incidents], 0)
+
+DBSCAN Clustered Incidents =
+CALCULATE(
+    COUNTROWS(fact_crime_reports),
+    fact_crime_reports[is_dbscan_hotspot] = 1
+)
+
+DBSCAN Noise Rate % =
+DIVIDE(
+    CALCULATE(
+        COUNTROWS(fact_crime_reports),
+        fact_crime_reports[dbscan_cluster] = -1
+    ),
+    [Total Crime Incidents],
+    0
+)
+
+Active DBSCAN Clusters =
+CALCULATE(
+    DISTINCTCOUNT(fact_crime_reports[dbscan_cluster]),
+    fact_crime_reports[dbscan_cluster] >= 0
+)
+
+Avg KDE Intensity =
+AVERAGE(fact_crime_reports[kde_density])
+
+KDE High Hotspot Incidents =
+CALCULATE(
+    COUNTROWS(fact_crime_reports),
+    fact_crime_reports[is_kde_hotspot] = 1
+)
+
+Method Agreement % =
+DIVIDE(
+    CALCULATE(
+        COUNTROWS(fact_crime_reports),
+        fact_crime_reports[is_dbscan_hotspot] = fact_crime_reports[is_kde_hotspot]
+    ),
+    [Total Crime Incidents],
+    0
+)
+
+Weekend Share % =
+DIVIDE(
+    CALCULATE(
+        COUNTROWS(fact_crime_reports),
+        fact_crime_reports[is_weekend] = 1
+    ),
+    [Total Crime Incidents],
+    0
+)

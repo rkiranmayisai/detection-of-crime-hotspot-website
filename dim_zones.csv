@@ -1,0 +1,9 @@
+zone_id,zone_name,lat,lng,district,count,avg_kde,hotspot_incidents
+1,HITEC City & Madhapur,17.4435,78.3772,Rangareddy,182,0.6033,165
+2,Ameerpet & Panjagutta,17.4375,78.4482,Hyderabad,153,0.7847,148
+3,Secunderabad & Begumpet,17.4399,78.4983,Hyderabad,151,0.5026,132
+4,Charminar & Old City,17.3616,78.4747,Hyderabad,164,0.6253,150
+5,Banjara & Jubilee Hills,17.4156,78.4347,Hyderabad,89,0.408,81
+6,Dilsukhnagar & LB Nagar,17.3688,78.5247,Rangareddy,122,0.4027,108
+7,Kukatpally & Miyapur,17.4849,78.4138,Medchal-Malkajgiri,104,0.327,92
+8,Uppal & Tarnaka,17.4058,78.5591,Medchal-Malkajgiri,85,0.2828,74

@@ -3,16 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Crime Hotspot Detection — Telangana</title>
-    <meta name="description" content="Real-time crime hotspot detection and analysis for Telangana region using interactive heatmaps and historical data.">
-    <!-- Modern Typography -->
+    <title>CrimeWatch Telangana | DBSCAN &amp; KDE Hotspot Analytics</title>
+    <meta name="description" content="Spatial crime hotspot detection and comparison using Haversine DBSCAN clustering, Kernel Density Estimation (KDE), SQLite analytics, and interactive maps.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-    <!-- Custom Styles -->
-    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
     <div class="app-container">
@@ -25,24 +23,73 @@
                 </div>
                 <div>
                     <h1>CrimeWatch Telangana</h1>
-                    <p>Regional Crime Analytics &amp; Hotspot Detection</p>
+                    <p>SQLite Analytics • Haversine DBSCAN • Kernel Density Estimation (KDE)</p>
                 </div>
             </div>
             <div class="header-right">
                 <div class="stats-bar">
                     <div class="stat-item">
                         <span class="stat-val" id="total-count">—</span>
-                        <span class="stat-label">Total Reports</span>
+                        <span class="stat-label">Filtered Reports</span>
+                    </div>
+                    <div class="stat-divider"></div>
+                    <div class="stat-item">
+                        <span class="stat-val" id="cluster-count">—</span>
+                        <span class="stat-label">DBSCAN Clusters</span>
                     </div>
                     <div class="stat-divider"></div>
                     <div class="stat-item">
                         <span class="stat-val" id="zone-count">—</span>
                         <span class="stat-label">Active Zones</span>
                     </div>
+                    <div class="stat-divider"></div>
+                    <div class="stat-item">
+                        <span class="stat-val" id="overlap-count">—</span>
+                        <span class="stat-label">KDE/DBSCAN Agree</span>
+                    </div>
                 </div>
-                <span class="badge live-badge"><span class="dot"></span>Live System</span>
+                <span class="badge live-badge" id="mode-badge"><span class="dot"></span>Connecting...</span>
             </div>
         </header>
+
+        <!-- Interactive Filter Toolbar -->
+        <section class="filter-bar">
+            <div class="filter-group">
+                <label for="filter-type">Crime Type</label>
+                <select id="filter-type">
+                    <option value="ALL">All Crime Types</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="filter-zone">Hyderabad Zone</label>
+                <select id="filter-zone">
+                    <option value="ALL">All Zones</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="filter-time">Time Window</label>
+                <select id="filter-time">
+                    <option value="ALL">All Hours (00:00–23:59)</option>
+                    <option value="morning">Morning (06:00–11:59)</option>
+                    <option value="afternoon">Afternoon (12:00–17:59)</option>
+                    <option value="evening">Evening Peak (18:00–21:59)</option>
+                    <option value="night">Late Night (22:00–05:59)</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="layer-mode">Spatial Layer</label>
+                <select id="layer-mode">
+                    <option value="both">Overlay: KDE Heatmap + DBSCAN Clusters</option>
+                    <option value="kde">KDE Density Heatmap Only</option>
+                    <option value="dbscan">DBSCAN Clusters + Noise Only</option>
+                    <option value="points">Raw Incident Points Only</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button id="reset-filters-btn" class="tool-btn secondary" type="button">Reset</button>
+                <a id="export-csv-btn" class="tool-btn primary" href="/api/export/reports.csv" download="crime_reports_filtered.csv">Export CSV</a>
+            </div>
+        </section>
 
         <main class="main-content">
             <div id="map-container">
@@ -50,38 +97,87 @@
 
                 <!-- Map Legend -->
                 <div class="map-legend">
-                    <div class="legend-title">Heat Intensity</div>
+                    <div class="legend-title">KDE Heat Intensity</div>
                     <div class="legend-bar"></div>
                     <div class="legend-labels"><span>Low</span><span>High</span></div>
+                    <div class="legend-sub">
+                        <span class="dot-legend cluster"></span> DBSCAN Cluster
+                        <span class="dot-legend noise"></span> Noise (-1)
+                    </div>
                 </div>
 
                 <!-- Floating Action Panel -->
                 <div class="action-panel glass-panel">
                     <div class="panel-tabs">
-                        <button id="tab-history" class="tab-btn active">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                            Area Scan
-                        </button>
-                        <button id="tab-report" class="tab-btn">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-                            Report
-                        </button>
+                        <button id="tab-history" class="tab-btn active" type="button">Scan</button>
+                        <button id="tab-compare" class="tab-btn" type="button">DBSCAN vs KDE</button>
+                        <button id="tab-trends" class="tab-btn" type="button">Trends</button>
+                        <button id="tab-report" class="tab-btn" type="button">Report</button>
                     </div>
 
-                    <!-- History View -->
+                    <!-- Scan View -->
                     <div id="view-history" class="panel-view">
                         <div class="view-header">
-                            <h2>Location Analysis</h2>
-                            <p class="subtitle">Click anywhere on the map to scan a <strong>500m radius</strong> for historical crimes.</p>
+                            <h2>Radius Location Scan</h2>
+                            <p class="subtitle">Click anywhere on the map to scan nearby incidents and zone risk.</p>
+                        </div>
+
+                        <div class="radius-picker">
+                            <label for="scan-radius">Scan Radius</label>
+                            <select id="scan-radius">
+                                <option value="0.5" selected>500 m (0.5 km)</option>
+                                <option value="1.0">1.0 km</option>
+                                <option value="2.0">2.0 km</option>
+                            </select>
                         </div>
 
                         <div class="scan-status" id="scan-status">
                             <span class="scan-icon">📍</span>
-                            <span>Waiting for selection...</span>
+                            <span>Click map to scan...</span>
                         </div>
 
-                        <div id="incidents-list" class="incidents-list">
-                            <!-- Injected by JS -->
+                        <div id="incidents-list" class="incidents-list"></div>
+                    </div>
+
+                    <!-- DBSCAN vs KDE Comparison View -->
+                    <div id="view-compare" class="panel-view hidden">
+                        <div class="view-header">
+                            <h2>DBSCAN vs. KDE Comparison</h2>
+                            <p class="subtitle" id="compare-subtitle">Comparing discrete density clusters against continuous kernel density surfaces.</p>
+                        </div>
+
+                        <div class="metrics-mini-grid" id="compare-metrics-grid"></div>
+
+                        <div class="sub-card">
+                            <h3>Discovered DBSCAN Hotspot Clusters</h3>
+                            <p class="mini-note">Click any cluster to focus on the map.</p>
+                            <div id="dbscan-clusters-list" class="clusters-list"></div>
+                        </div>
+
+                        <div class="sub-card">
+                            <h3>When to Use Each Method</h3>
+                            <div id="method-guide-list" class="guide-list"></div>
+                        </div>
+                    </div>
+
+                    <!-- Temporal & Zone Trends View -->
+                    <div id="view-trends" class="panel-view hidden">
+                        <div class="view-header">
+                            <h2>Spatial &amp; Temporal Trends</h2>
+                            <p class="subtitle" id="cleaning-summary-pill">Data validation &amp; SQL aggregations.</p>
+                        </div>
+
+                        <div class="chart-card">
+                            <h3>Incidents by Hour of Day</h3>
+                            <div class="mini-canvas-wrap"><canvas id="hourChart"></canvas></div>
+                        </div>
+                        <div class="chart-card">
+                            <h3>Top Hyderabad Hotspot Zones</h3>
+                            <div class="mini-canvas-wrap"><canvas id="zoneChart"></canvas></div>
+                        </div>
+                        <div class="chart-card">
+                            <h3>Top Crime Categories</h3>
+                            <div class="mini-canvas-wrap"><canvas id="typeChart"></canvas></div>
                         </div>
                     </div>
 
@@ -89,39 +185,34 @@
                     <div id="view-report" class="panel-view hidden">
                         <div class="view-header">
                             <h2>Report an Incident</h2>
-                            <p class="subtitle">Click on the map to pin the location, then fill in the details.</p>
+                            <p class="subtitle">Click on the map to pin coordinates, then submit to SQLite (or local fallback on static host).</p>
                         </div>
 
                         <form id="report-form">
                             <div class="form-group">
-                                <label for="crime-type">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
-                                    Type of Incident
-                                </label>
+                                <label for="crime-type">Type of Incident</label>
                                 <select id="crime-type" required>
                                     <option value="" disabled selected>Select incident type</option>
-                                    <option value="MURDER">🔴 Murder</option>
-                                    <option value="RAPE">🔴 Rape</option>
-                                    <option value="KIDNAPPING">🟠 Kidnapping</option>
-                                    <option value="ROBBERY">🟠 Robbery</option>
-                                    <option value="THEFT">🟡 Theft</option>
-                                    <option value="VEHICLE THEFT">🟡 Vehicle Theft</option>
-                                    <option value="BURGLARY">🟠 Burglary</option>
-                                    <option value="CHEATING">🟡 Cheating</option>
-                                    <option value="NARCOTICS (NDPS)">🔴 Narcotics (NDPS)</option>
-                                    <option value="CYBERCRIME">🔵 Cybercrime</option>
-                                    <option value="ROAD ACCIDENT">🟠 Road Accident</option>
-                                    <option value="MISSING PERSON">🔵 Missing Person</option>
-                                    <option value="RIOTING">🔴 Rioting</option>
+                                    <option value="THEFT">Theft</option>
+                                    <option value="VEHICLE THEFT">Vehicle Theft</option>
+                                    <option value="BURGLARY">Burglary</option>
+                                    <option value="ROBBERY">Robbery</option>
+                                    <option value="ASSAULT">Assault</option>
+                                    <option value="ROAD ACCIDENT">Road Accident</option>
+                                    <option value="TRAFFIC VIOLATION">Traffic Violation</option>
+                                    <option value="CYBERCRIME">Cybercrime</option>
+                                    <option value="CHEATING">Cheating</option>
+                                    <option value="VANDALISM">Vandalism</option>
+                                    <option value="PUBLIC DISTURBANCE">Public Disturbance</option>
+                                    <option value="NOISE COMPLAINT">Noise Complaint</option>
+                                    <option value="SUSPICIOUS ACTIVITY">Suspicious Activity</option>
+                                    <option value="DRUG INCIDENT">Drug Incident</option>
                                 </select>
                             </div>
 
                             <div class="form-group">
-                                <label for="description">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                                    Description <span class="optional">Optional</span>
-                                </label>
-                                <textarea id="description" rows="3" placeholder="Provide any extra details about the incident..."></textarea>
+                                <label for="description">Description <span class="optional">Optional</span></label>
+                                <textarea id="description" rows="3" placeholder="Provide extra incident context..."></textarea>
                             </div>
 
                             <div class="coordinates">
@@ -139,7 +230,6 @@
                             <input type="hidden" id="lng-input" required>
 
                             <button type="submit" class="submit-btn" id="submit-btn" disabled>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                                 <span>Submit Report</span>
                             </button>
                         </form>
@@ -176,10 +266,9 @@
 
     </div>
 
-    <!-- Scripts -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-    <script src="crime_data.js"></script>
-    <script src="app.js"></script>
+    <script src="crime_data.js?v=2"></script>
+    <script src="app.js?v=2"></script>
 </body>
 </html>
